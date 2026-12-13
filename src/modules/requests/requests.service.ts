@@ -1,0 +1,152 @@
+import { Prisma } from "../../../prisma/generated/prisma/client";
+import { UserRole } from "../../../prisma/generated/prisma/enums";
+import { prisma } from "../../lib/prisma";
+import { AppError } from "../../utils/appError";
+import { writeAuditLog } from "../../utils/writeAuditLog";
+import { ICreateRequestPayload } from "./requests.interface";
+
+type TUser = { 
+    id: string;
+    role: UserRole 
+};
+
+const requestListSelect = {
+	id: true,
+	title: true,
+	description: true,
+	address: true,
+	preferredDate: true,
+	status: true,
+	createdAt: true,
+	category: { select: { id: true, name: true } },
+	customer: {
+		select: {
+			id: true,
+			user: { select: { id: true, name: true, phone: true } },
+		},
+	},
+	assignments: {
+		where: { isActive: true },
+		select: {
+			id: true,
+			scheduledStart: true,
+			scheduledEnd: true,
+			technician: {
+				select: {
+					id: true,
+					user: { select: { name: true, phone: true } },
+				},
+			},
+		},
+	},
+};
+
+const requestDetailSelect = {
+	...requestListSelect,
+	rejectReason: true,
+	cancelReason: true,
+	updatedAt: true,
+	assignments: {
+		orderBy: { createdAt: "desc" as const },
+		select: {
+			id: true,
+			isActive: true,
+			scheduledStart: true,
+			scheduledEnd: true,
+			createdAt: true,
+			technician: {
+				select: {
+					id: true,
+					user: { select: { name: true, phone: true } },
+				},
+			},
+		},
+	},
+	attachments: { select: { id: true, url: true, createdAt: true } },
+	report: {
+		select: { id: true, summary: true, partsUsed: true, createdAt: true },
+	},
+	invoice: {
+		select: { id: true, invoiceNumber: true, total: true, status: true },
+	},
+	feedback: { select: { id: true, rating: true, comment: true } },
+};
+
+
+const getAccessFilter = (user: TUser): Prisma.ServiceRequestWhereInput => {
+	if (user.role === UserRole.CUSTOMER) {
+		return { customer: { userId: user.id } };
+	}
+
+	if (user.role === UserRole.TECHNICIAN) {
+		return {
+			assignments: {
+				some: { isActive: true, technician: { userId: user.id } },
+			},
+		};
+	}
+
+	return {};
+};
+
+
+const checkCategory = async (categoryId: string) => {
+	const category = await prisma.serviceCategory.findFirst({
+		where: { id: categoryId, deletedAt: null },
+	});
+
+	if (!category) {
+		throw new AppError(404, "Category not found", []);
+	}
+};
+
+
+const createRequestInDB = async (
+	userId: string,
+	payload: ICreateRequestPayload,
+) => {
+	const customer = await prisma.customerProfile.findUnique({
+		where: { userId },
+	});
+
+	if (!customer) {
+		throw new AppError(404, "Customer profile not found", []);
+	}
+
+	await checkCategory(payload.categoryId);
+
+	const result = await prisma.$transaction(async (tx) => {
+		const request = await tx.serviceRequest.create({
+			data: {
+				title: payload.title,
+				description: payload.description,
+				address: payload.address,
+				categoryId: payload.categoryId,
+				customerId: customer.id,
+				preferredDate: payload.preferredDate
+					? new Date(payload.preferredDate)
+					: undefined,
+			},
+			select: requestListSelect,
+		});
+
+		await writeAuditLog(
+			{
+				actorId: userId,
+				action: "REQUEST_CREATED",
+				entityType: "ServiceRequest",
+				entityId: request.id,
+				after: { title: request.title, status: request.status },
+			},
+			tx,
+		);
+
+		return request;
+	});
+
+	return result;
+};
+
+export const requestService = {
+    createRequestInDB
+}
