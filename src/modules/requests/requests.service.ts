@@ -1,9 +1,9 @@
 import { Prisma } from "../../../prisma/generated/prisma/client";
-import { UserRole } from "../../../prisma/generated/prisma/enums";
+import { RequestStatus, UserRole } from "../../../prisma/generated/prisma/enums";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/appError";
 import { writeAuditLog } from "../../utils/writeAuditLog";
-import { ICreateRequestPayload } from "./requests.interface";
+import { ICreateRequestPayload, IRequestQuery } from "./requests.interface";
 
 type TUser = { 
     id: string;
@@ -147,6 +147,69 @@ const createRequestInDB = async (
 	return result;
 };
 
+const getAllRequestsFromDB = async (user: TUser, query: IRequestQuery) => {
+	const page = Math.max(Number(query.page) || 1, 1);
+	const limit = Math.min(Math.max(Number(query.limit) || 10, 1), 100);
+	const skip = (page - 1) * limit;
+
+	const where: Prisma.ServiceRequestWhereInput = {
+		deletedAt: null,
+		...getAccessFilter(user),
+	};
+
+	if (query.status) {
+		where.status = query.status as RequestStatus;
+	}
+
+	if (query.categoryId) {
+		where.categoryId = query.categoryId;
+	}
+
+	if (query.fromDate || query.toDate) {
+		const createdAt: Prisma.DateTimeFilter = {};
+
+		if (query.fromDate) {
+			createdAt.gte = new Date(query.fromDate);
+		}
+
+		if (query.toDate) {
+			const to = new Date(query.toDate);
+			if (query.toDate.length === 10) {
+				to.setUTCHours(23, 59, 59, 999);
+			}
+			createdAt.lte = to;
+		}
+
+		where.createdAt = createdAt;
+	}
+
+	if (query.q) {
+		where.OR = [
+			{ title: { contains: query.q, mode: "insensitive" } },
+			{ description: { contains: query.q, mode: "insensitive" } },
+		];
+	}
+
+	const sortBy = query.sortBy ?? "createdAt";
+	const sortOrder = query.sortOrder ?? "desc";
+
+	const [data, total] = await Promise.all([
+		prisma.serviceRequest.findMany({
+			where,
+			select: requestListSelect,
+			orderBy: {
+				[sortBy]: sortOrder,
+			} as Prisma.ServiceRequestOrderByWithRelationInput,
+			skip,
+			take: limit,
+		}),
+		prisma.serviceRequest.count({ where }),
+	]);
+
+	return { data, meta: { page, limit, total } };
+};
+
 export const requestService = {
-    createRequestInDB
+    createRequestInDB,
+    getAllRequestsFromDB
 }

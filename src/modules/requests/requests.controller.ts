@@ -3,6 +3,7 @@ import { catchAsync } from "../../utils/catchAsync";
 import { requestService } from "./requests.service";
 import { sendResponse } from "../../utils/sendResponse";
 import httpStatus from "http-status";
+import { IRequestQuery } from "./requests.interface";
 
 const createRequest = catchAsync(async (req: Request, res: Response) => {
 	const result = await requestService.createRequestInDB(req.user!.id, req.body);
@@ -15,6 +16,22 @@ const createRequest = catchAsync(async (req: Request, res: Response) => {
 	});
 });
 
+const getAllRequests = catchAsync(async (req: Request, res: Response) => {
+	const result = await requestService.getAllRequestsFromDB(
+		req.user!,
+		req.query as IRequestQuery,
+	);
+
+	sendResponse(res, {
+		success: true,
+		statusCode: httpStatus.OK,
+		message: "Requests retrieved successfully",
+		data: result.data,
+		meta: result.meta,
+	});
+});
+
 export const requestController = {
-    createRequest
+    createRequest,
+    getAllRequests
 }
