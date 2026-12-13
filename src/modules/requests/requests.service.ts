@@ -209,7 +209,23 @@ const getAllRequestsFromDB = async (user: TUser, query: IRequestQuery) => {
 	return { data, meta: { page, limit, total } };
 };
 
+const getRequestByIdFromDB = async (id: string, user: TUser) => {
+	const request = await prisma.serviceRequest.findFirst({
+		where: { id, deletedAt: null, ...getAccessFilter(user) },
+		select: requestDetailSelect,
+	});
+
+	if (!request) {
+		throw new AppError(404, "Request not found", []);
+	}
+
+	return request;
+};
+
+
+
 export const requestService = {
     createRequestInDB,
-    getAllRequestsFromDB
+    getAllRequestsFromDB,
+    getRequestByIdFromDB
 }

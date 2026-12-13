@@ -2,7 +2,7 @@ import { Router } from "express";
 import { UserRole } from "../../../prisma/generated/prisma/enums";
 import { auth } from "../../middlewares/auth";
 import { validateRequest } from "../../middlewares/validateRequest";
-import { createRequestSchema, listRequestsSchema } from "./requests.validation";
+import { createRequestSchema, listRequestsSchema, requestIdSchema } from "./requests.validation";
 import { requestController } from "./requests.controller";
 
 const router = Router();
@@ -21,6 +21,13 @@ router.get(
 	auth(...allRoles),
 	validateRequest(listRequestsSchema),
 	requestController.getAllRequests,
+);
+
+router.get(
+	"/:id",
+	auth(...allRoles),
+	validateRequest(requestIdSchema),
+	requestController.getRequestById,
 );
 
 export const requestRoute = router;

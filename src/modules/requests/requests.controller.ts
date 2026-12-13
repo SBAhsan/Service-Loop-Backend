@@ -31,7 +31,22 @@ const getAllRequests = catchAsync(async (req: Request, res: Response) => {
 	});
 });
 
+const getRequestById = catchAsync(async (req: Request, res: Response) => {
+	const result = await requestService.getRequestByIdFromDB(
+		req.params.id as string,
+		req.user!,
+	);
+
+	sendResponse(res, {
+		success: true,
+		statusCode: httpStatus.OK,
+		message: "Request retrieved successfully",
+		data: result,
+	});
+});
+
 export const requestController = {
     createRequest,
-    getAllRequests
+    getAllRequests,
+    getRequestById
 }
