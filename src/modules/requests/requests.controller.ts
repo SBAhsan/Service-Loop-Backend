@@ -60,9 +60,24 @@ const updateRequest = catchAsync(async (req: Request, res: Response) => {
 	});
 });
 
+const deleteRequest = catchAsync(async (req: Request, res: Response) => {
+	const result = await requestService.deleteRequestInDB(
+		req.params.id as string,
+		req.user!,
+	);
+
+	sendResponse(res, {
+		success: true,
+		statusCode: httpStatus.OK,
+		message: "Request deleted successfully",
+		data: result,
+	});
+});
+
 export const requestController = {
     createRequest,
     getAllRequests,
     getRequestById,
-    updateRequest
+    updateRequest,
+    deleteRequest
 }

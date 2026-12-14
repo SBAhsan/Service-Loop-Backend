@@ -298,9 +298,58 @@ const updateRequestInDB = async (
 	return result;
 };
 
+const deleteRequestInDB = async (id: string, user: TUser) => {
+	const request = await prisma.serviceRequest.findFirst({
+		where: { id, deletedAt: null, ...getAccessFilter(user) },
+	});
+
+	if (!request) {
+		throw new AppError(404, "Request not found", []);
+	}
+
+	const deletableStatuses: RequestStatus[] = [
+		RequestStatus.PENDING,
+		RequestStatus.REJECTED,
+		RequestStatus.CANCELLED,
+	];
+
+	if (!deletableStatuses.includes(request.status)) {
+		throw new AppError(
+			409,
+			"Only pending, rejected or cancelled requests can be deleted",
+			[],
+		);
+	}
+
+	await prisma.$transaction(async (tx) => {
+		const deleted = await tx.serviceRequest.updateMany({
+			where: { id, status: { in: deletableStatuses } },
+			data: { deletedAt: new Date() },
+		});
+
+		if (deleted.count === 0) {
+			throw new AppError(409, "Request status changed, please try again", []);
+		}
+
+		await writeAuditLog(
+			{
+				actorId: user.id,
+				action: "REQUEST_DELETED",
+				entityType: "ServiceRequest",
+				entityId: id,
+				before: { status: request.status },
+			},
+			tx,
+		);
+	});
+
+	return null;
+};
+
 export const requestService = {
     createRequestInDB,
     getAllRequestsFromDB,
     getRequestByIdFromDB,
-    updateRequestInDB
+    updateRequestInDB,
+    deleteRequestInDB
 }

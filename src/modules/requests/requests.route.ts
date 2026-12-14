@@ -37,4 +37,11 @@ router.patch(
 	requestController.updateRequest,
 );
 
+router.delete(
+	"/:id",
+	auth(UserRole.ADMIN, UserRole.CUSTOMER),
+	validateRequest(requestIdSchema),
+	requestController.deleteRequest,
+);
+
 export const requestRoute = router;
