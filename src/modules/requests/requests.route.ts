@@ -44,4 +44,11 @@ router.delete(
 	requestController.deleteRequest,
 );
 
+router.post(
+	"/:id/cancel",
+	auth(UserRole.ADMIN, UserRole.CUSTOMER),
+	validateRequest(cancelRequestSchema),
+	requestController.cancelRequest,
+);
+
 export const requestRoute = router;

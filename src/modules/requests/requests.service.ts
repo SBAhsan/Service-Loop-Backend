@@ -1,5 +1,6 @@
 import { Prisma } from "../../../prisma/generated/prisma/client";
 import { RequestStatus, UserRole } from "../../../prisma/generated/prisma/enums";
+import { checkTransition } from "../../common/statusTransitions";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/appError";
 import { writeAuditLog } from "../../utils/writeAuditLog";
@@ -346,10 +347,63 @@ const deleteRequestInDB = async (id: string, user: TUser) => {
 	return null;
 };
 
+const cancelRequestInDB = async (
+	id: string,
+	user: TUser,
+	reason?: string,
+) => {
+	const request = await prisma.serviceRequest.findFirst({
+		where: { id, deletedAt: null, ...getAccessFilter(user) },
+	});
+
+	if (!request) {
+		throw new AppError(404, "Request not found", []);
+	}
+
+	checkTransition(request.status, RequestStatus.CANCELLED, user.role);
+
+	const result = await prisma.$transaction(async (tx) => {
+		const updated = await tx.serviceRequest.updateMany({
+			where: { id, status: request.status },
+			data: { status: RequestStatus.CANCELLED, cancelReason: reason },
+		});
+
+		if (updated.count === 0) {
+			throw new AppError(409, "Request status changed, please try again", []);
+		}
+
+		await tx.assignment.updateMany({
+			where: { requestId: id, isActive: true },
+			data: { isActive: false },
+		});
+
+		await writeAuditLog(
+			{
+				actorId: user.id,
+				action: "REQUEST_CANCELLED",
+				entityType: "ServiceRequest",
+				entityId: id,
+				before: { status: request.status },
+				after: { status: RequestStatus.CANCELLED, reason: reason ?? null },
+			},
+			tx,
+		);
+
+		return tx.serviceRequest.findUniqueOrThrow({
+			where: { id },
+			select: requestListSelect,
+		});
+	});
+
+	return result;
+};
+
+
 export const requestService = {
     createRequestInDB,
     getAllRequestsFromDB,
     getRequestByIdFromDB,
     updateRequestInDB,
-    deleteRequestInDB
+    deleteRequestInDB,
+    cancelRequestInDB
 }

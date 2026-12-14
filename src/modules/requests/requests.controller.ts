@@ -74,10 +74,26 @@ const deleteRequest = catchAsync(async (req: Request, res: Response) => {
 	});
 });
 
+const cancelRequest = catchAsync(async (req: Request, res: Response) => {
+	const result = await requestService.cancelRequestInDB(
+		req.params.id as string,
+		req.user!,
+		req.body?.reason,
+	);
+
+	sendResponse(res, {
+		success: true,
+		statusCode: httpStatus.OK,
+		message: "Request cancelled successfully",
+		data: result,
+	});
+});
+
 export const requestController = {
     createRequest,
     getAllRequests,
     getRequestById,
     updateRequest,
-    deleteRequest
+    deleteRequest,
+    cancelRequest
 }
