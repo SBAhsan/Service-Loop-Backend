@@ -3,7 +3,7 @@ import { RequestStatus, UserRole } from "../../../prisma/generated/prisma/enums"
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/appError";
 import { writeAuditLog } from "../../utils/writeAuditLog";
-import { ICreateRequestPayload, IRequestQuery } from "./requests.interface";
+import { ICreateRequestPayload, IRequestQuery, IUpdateRequestPayload } from "./requests.interface";
 
 type TUser = { 
     id: string;
@@ -222,10 +222,85 @@ const getRequestByIdFromDB = async (id: string, user: TUser) => {
 	return request;
 };
 
+const updateRequestInDB = async (
+	id: string,
+	userId: string,
+	payload: IUpdateRequestPayload,
+) => {
+	const request = await prisma.serviceRequest.findFirst({
+		where: { id, deletedAt: null, customer: { userId } },
+	});
 
+	if (!request) {
+		throw new AppError(404, "Request not found", []);
+	}
+
+	if (request.status !== RequestStatus.PENDING) {
+		throw new AppError(409, "Only pending requests can be edited", []);
+	}
+
+	if (payload.categoryId) {
+		await checkCategory(payload.categoryId);
+	}
+
+	const before = {
+		title: request.title,
+		description: request.description,
+		address: request.address,
+		categoryId: request.categoryId,
+		preferredDate: request.preferredDate?.toISOString() ?? null,
+	};
+
+	const after = {
+		title: payload.title ?? request.title,
+		description: payload.description ?? request.description,
+		address: payload.address ?? request.address,
+		categoryId: payload.categoryId ?? request.categoryId,
+		preferredDate: payload.preferredDate ?? before.preferredDate,
+	};
+
+	const result = await prisma.$transaction(async (tx) => {
+		const updated = await tx.serviceRequest.updateMany({
+			where: { id, status: RequestStatus.PENDING },
+			data: {
+				title: payload.title,
+				description: payload.description,
+				address: payload.address,
+				categoryId: payload.categoryId,
+				preferredDate: payload.preferredDate
+					? new Date(payload.preferredDate)
+					: undefined,
+			},
+		});
+
+		if (updated.count === 0) {
+			throw new AppError(409, "Request is no longer pending", []);
+		}
+
+		await writeAuditLog(
+			{
+				actorId: userId,
+				action: "REQUEST_UPDATED",
+				entityType: "ServiceRequest",
+				entityId: id,
+				before,
+				after,
+			},
+			tx,
+		);
+
+		return tx.serviceRequest.findUniqueOrThrow({
+			where: { id },
+			select: requestListSelect,
+		});
+	});
+
+	return result;
+};
 
 export const requestService = {
     createRequestInDB,
     getAllRequestsFromDB,
-    getRequestByIdFromDB
+    getRequestByIdFromDB,
+    updateRequestInDB
 }

@@ -45,8 +45,24 @@ const getRequestById = catchAsync(async (req: Request, res: Response) => {
 	});
 });
 
+const updateRequest = catchAsync(async (req: Request, res: Response) => {
+	const result = await requestService.updateRequestInDB(
+		req.params.id as string,
+		req.user!.id,
+		req.body,
+	);
+
+	sendResponse(res, {
+		success: true,
+		statusCode: httpStatus.OK,
+		message: "Request updated successfully",
+		data: result,
+	});
+});
+
 export const requestController = {
     createRequest,
     getAllRequests,
-    getRequestById
+    getRequestById,
+    updateRequest
 }
