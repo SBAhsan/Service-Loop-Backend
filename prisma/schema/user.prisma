@@ -4,6 +4,7 @@ model User {
     email         String       @unique
     emailVerified Boolean      @default(false)
     password      String?
+    phone         String?
     googleId      String?      @unique
     authProvider  AuthProvider @default(CREDENTIAL)
     role          UserRole     @default(CUSTOMER)
