@@ -37,7 +37,23 @@ const assignTechnician = catchAsync(async (req: Request, res: Response) => {
 	});
 });
 
+const rescheduleRequest = catchAsync(async (req: Request, res: Response) => {
+	const result = await dispatchService.rescheduleRequestInDB(
+		req.params.id as string,
+		req.user!.id,
+		req.body,
+	);
+
+	sendResponse(res, {
+		success: true,
+		statusCode: httpStatus.OK,
+		message: "Visit rescheduled successfully",
+		data: result,
+	});
+});
+
 export const dispatchController = {
     reviewRequest,
-    assignTechnician
+    assignTechnician,
+    rescheduleRequest
 }

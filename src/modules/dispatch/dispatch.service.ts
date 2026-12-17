@@ -4,7 +4,7 @@ import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/appError";
 import { isOverlapError } from "../../utils/dbErrors";
 import { writeAuditLog } from "../../utils/writeAuditLog";
-import { IAssignPayload, IReviewPayload } from "./dispatch.interface";
+import { IAssignPayload, IReschedulePayload, IReviewPayload } from "./dispatch.interface";
 
 const dispatchSelect = {
 	id: true,
@@ -244,7 +244,100 @@ const assignTechnicianInDB = async (
 	}
 };
 
+const rescheduleRequestInDB = async (
+	id: string,
+	adminId: string,
+	payload: IReschedulePayload,
+) => {
+	const start = new Date(payload.scheduledStart);
+	const end = new Date(payload.scheduledEnd);
+
+	const request = await findRequest(id);
+
+	const reschedulableStatuses: RequestStatus[] = [
+		RequestStatus.ASSIGNED,
+		RequestStatus.SCHEDULED,
+	];
+
+	if (!reschedulableStatuses.includes(request.status)) {
+		throw new AppError(
+			409,
+			"Only assigned or scheduled requests can be rescheduled",
+			[],
+		);
+	}
+
+	const assignment = await prisma.assignment.findFirst({
+		where: { requestId: id, isActive: true },
+	});
+
+	if (!assignment) {
+		throw new AppError(404, "No active assignment found for this request", []);
+	}
+
+	try {
+		const result = await prisma.$transaction(async (tx) => {
+			const overlapping = await tx.assignment.findFirst({
+				where: {
+					technicianId: assignment.technicianId,
+					isActive: true,
+					id: { not: assignment.id },
+					scheduledStart: { lt: end },
+					scheduledEnd: { gt: start },
+				},
+				select: { scheduledStart: true, scheduledEnd: true },
+			});
+
+			if (overlapping) {
+				throw new AppError(409, "Technician already has a job in this time window", [
+					{
+						scheduledStart: overlapping.scheduledStart,
+						scheduledEnd: overlapping.scheduledEnd,
+					},
+				]);
+			}
+
+			await tx.assignment.update({
+				where: { id: assignment.id },
+				data: { scheduledStart: start, scheduledEnd: end },
+			});
+
+			await writeAuditLog(
+				{
+					actorId: adminId,
+					action: "REQUEST_RESCHEDULED",
+					entityType: "ServiceRequest",
+					entityId: id,
+					before: {
+						scheduledStart: assignment.scheduledStart.toISOString(),
+						scheduledEnd: assignment.scheduledEnd.toISOString(),
+					},
+					after: {
+						scheduledStart: start.toISOString(),
+						scheduledEnd: end.toISOString(),
+					},
+				},
+				tx,
+			);
+
+			return tx.serviceRequest.findUniqueOrThrow({
+				where: { id },
+				select: dispatchSelect,
+			});
+		});
+
+		return result;
+	} catch (error) {
+		if (isOverlapError(error)) {
+			throw new AppError(409, "Technician already has a job in this time window", []);
+		}
+
+		throw error;
+	}
+};
+
 export const dispatchService = {
     reviewRequestInDB,
-    assignTechnicianInDB
+    assignTechnicianInDB,
+    rescheduleRequestInDB
 }
