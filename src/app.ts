@@ -13,6 +13,7 @@ import { skillRoute } from "./modules/skills/skills.route";
 import { categoryRoute } from "./modules/categories/categories.route";
 import { adminRoute } from "./modules/admin/admin.route";
 import { requestRoute } from "./modules/requests/requests.route";
+import { dispatchRoute } from "./modules/dispatch/dispatch.route";
 
 const app: Application = express();
 
@@ -41,6 +42,7 @@ app.use("/api/v1/skills", skillRoute);
 app.use("/api/v1/categories", categoryRoute);
 app.use("/api/v1/admin", adminRoute);
 app.use("/api/v1/requests", requestRoute);
+app.use("/api/v1/requests", dispatchRoute);
 
 app.use(notFound);
 app.use(globalErrorHandler);
