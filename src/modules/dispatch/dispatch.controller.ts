@@ -22,6 +22,22 @@ const reviewRequest = catchAsync(async (req: Request, res: Response) => {
 	});
 });
 
+const assignTechnician = catchAsync(async (req: Request, res: Response) => {
+	const result = await dispatchService.assignTechnicianInDB(
+		req.params.id as string,
+		req.user!.id,
+		req.body,
+	);
+
+	sendResponse(res, {
+		success: true,
+		statusCode: httpStatus.OK,
+		message: "Technician assigned and visit scheduled successfully",
+		data: result,
+	});
+});
+
 export const dispatchController = {
-    reviewRequest
+    reviewRequest,
+    assignTechnician
 }
