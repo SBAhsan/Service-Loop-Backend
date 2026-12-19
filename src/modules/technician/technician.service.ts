@@ -1,7 +1,9 @@
-import { Prisma, RequestStatus } from "../../../prisma/generated/prisma/client";
+import { Prisma, RequestStatus, UserRole } from "../../../prisma/generated/prisma/client";
+import { checkTransition } from "../../common/statusTransitions";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/appError";
-import { IJobQuery } from "./technician.interface";
+import { writeAuditLog } from "../../utils/writeAuditLog";
+import { IJobQuery, IUpdateJobStatusPayload } from "./technician.interface";
 
 const findMyAssignment = async (requestId: string, userId: string) => {
 	const assignment = await prisma.assignment.findFirst({
@@ -74,6 +76,50 @@ const getMyJobsFromDB = async (userId: string, query: IJobQuery) => {
 	return { data, meta: { page, limit, total } };
 };
 
+const updateJobStatusInDB = async (
+	requestId: string,
+	userId: string,
+	payload: IUpdateJobStatusPayload,
+) => {
+	const assignment = await findMyAssignment(requestId, userId);
+
+	const currentStatus = assignment.request.status;
+	const newStatus = payload.status as RequestStatus;
+
+	checkTransition(currentStatus, newStatus, UserRole.TECHNICIAN);
+
+	const result = await prisma.$transaction(async (tx) => {
+		const updated = await tx.serviceRequest.updateMany({
+			where: { id: requestId, status: currentStatus },
+			data: { status: newStatus },
+		});
+
+		if (updated.count === 0) {
+			throw new AppError(409, "Request status changed, please try again", []);
+		}
+
+		await writeAuditLog(
+			{
+				actorId: userId,
+				action: "REQUEST_STATUS_CHANGED",
+				entityType: "ServiceRequest",
+				entityId: requestId,
+				before: { status: currentStatus },
+				after: { status: newStatus },
+			},
+			tx,
+		);
+
+		return tx.serviceRequest.findUniqueOrThrow({
+			where: { id: requestId },
+			select: { id: true, title: true, status: true, updatedAt: true },
+		});
+	});
+
+	return result;
+};
+
 export const technicianService = {
-    getMyJobsFromDB
+    getMyJobsFromDB,
+    updateJobStatusInDB
 }

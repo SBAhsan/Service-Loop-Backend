@@ -20,6 +20,23 @@ const getMyJobs = catchAsync(async (req: Request, res: Response) => {
 	});
 });
 
+const updateJobStatus = catchAsync(async (req: Request, res: Response) => {
+	const result = await technicianService.updateJobStatusInDB(
+		req.params.id as string,
+		req.user!.id,
+		req.body,
+	);
+
+	sendResponse(res, {
+		success: true,
+		statusCode: httpStatus.OK,
+		message: "Job status updated successfully",
+		data: result,
+	});
+});
+
+
 export const technicianController = {
-    getMyJobs
+    getMyJobs,
+    updateJobStatus
 }
