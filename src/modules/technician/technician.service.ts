@@ -3,7 +3,7 @@ import { checkTransition } from "../../common/statusTransitions";
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/appError";
 import { writeAuditLog } from "../../utils/writeAuditLog";
-import { IJobQuery, IUpdateJobStatusPayload } from "./technician.interface";
+import { IJobQuery, ISubmitReportPayload, IUpdateJobStatusPayload } from "./technician.interface";
 
 const findMyAssignment = async (requestId: string, userId: string) => {
 	const assignment = await prisma.assignment.findFirst({
@@ -119,7 +119,70 @@ const updateJobStatusInDB = async (
 	return result;
 };
 
+const submitReportInDB = async (
+	requestId: string,
+	userId: string,
+	payload: ISubmitReportPayload,
+) => {
+	const assignment = await findMyAssignment(requestId, userId);
+
+	const allowedStatuses: RequestStatus[] = [
+		RequestStatus.IN_PROGRESS,
+		RequestStatus.COMPLETED,
+	];
+
+	if (!allowedStatuses.includes(assignment.request.status)) {
+		throw new AppError(
+			409,
+			"A report can only be submitted after the work has started",
+			[],
+		);
+	}
+
+	const existingReport = await prisma.serviceReport.findUnique({
+		where: { requestId },
+	});
+
+	if (existingReport) {
+		throw new AppError(409, "A report was already submitted for this request", []);
+	}
+
+	const result = await prisma.$transaction(async (tx) => {
+		const report = await tx.serviceReport.create({
+			data: {
+				requestId,
+				technicianId: assignment.technicianId,
+				summary: payload.summary,
+				partsUsed: payload.partsUsed,
+			},
+			select: {
+				id: true,
+				requestId: true,
+				summary: true,
+				partsUsed: true,
+				createdAt: true,
+			},
+		});
+
+		await writeAuditLog(
+			{
+				actorId: userId,
+				action: "SERVICE_REPORT_SUBMITTED",
+				entityType: "ServiceRequest",
+				entityId: requestId,
+				after: { reportId: report.id },
+			},
+			tx,
+		);
+
+		return report;
+	});
+
+	return result;
+};
+
 export const technicianService = {
     getMyJobsFromDB,
-    updateJobStatusInDB
+    updateJobStatusInDB,
+    submitReportInDB
 }

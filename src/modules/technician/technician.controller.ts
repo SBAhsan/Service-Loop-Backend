@@ -35,8 +35,24 @@ const updateJobStatus = catchAsync(async (req: Request, res: Response) => {
 	});
 });
 
+const submitReport = catchAsync(async (req: Request, res: Response) => {
+	const result = await technicianService.submitReportInDB(
+		req.params.id as string,
+		req.user!.id,
+		req.body,
+	);
+
+	sendResponse(res, {
+		success: true,
+		statusCode: httpStatus.CREATED,
+		message: "Service report submitted successfully",
+		data: result,
+	});
+});
+
 
 export const technicianController = {
     getMyJobs,
-    updateJobStatus
+    updateJobStatus,
+    submitReport
 }
