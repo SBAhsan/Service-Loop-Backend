@@ -14,6 +14,7 @@ import { categoryRoute } from "./modules/categories/categories.route";
 import { adminRoute } from "./modules/admin/admin.route";
 import { requestRoute } from "./modules/requests/requests.route";
 import { dispatchRoute } from "./modules/dispatch/dispatch.route";
+import { technicianRoute } from "./modules/technician/technician.route";
 
 const app: Application = express();
 
@@ -43,6 +44,7 @@ app.use("/api/v1/categories", categoryRoute);
 app.use("/api/v1/admin", adminRoute);
 app.use("/api/v1/requests", requestRoute);
 app.use("/api/v1/requests", dispatchRoute);
+app.use("/api/v1", technicianRoute);
 
 app.use(notFound);
 app.use(globalErrorHandler);
