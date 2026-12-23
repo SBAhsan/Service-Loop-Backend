@@ -16,6 +16,7 @@ import { requestRoute } from "./modules/requests/requests.route";
 import { dispatchRoute } from "./modules/dispatch/dispatch.route";
 import { technicianRoute } from "./modules/technician/technician.route";
 import { attachmentRoute } from "./modules/attachments/attachments.route";
+import { invoiceRoute } from "./modules/invoices/invoices.route";
 
 const app: Application = express();
 
@@ -46,6 +47,7 @@ app.use("/api/v1/admin", adminRoute);
 app.use("/api/v1/requests", requestRoute);
 app.use("/api/v1/requests", dispatchRoute);
 app.use("/api/v1", technicianRoute);
+app.use("/api/v1", invoiceRoute);
 app.use("/api/v1/requests", attachmentRoute);
 
 app.use(notFound);
