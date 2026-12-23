@@ -35,7 +35,22 @@ const getAllInvoices = catchAsync(async (req: Request, res: Response) => {
 	});
 });
 
+const getInvoiceById = catchAsync(async (req: Request, res: Response) => {
+	const result = await invoiceService.getInvoiceByIdFromDB(
+		req.params.id as string,
+		req.user!,
+	);
+
+	sendResponse(res, {
+		success: true,
+		statusCode: httpStatus.OK,
+		message: "Invoice retrieved successfully",
+		data: result,
+	});
+});
+
 export const invoiceController = {
     setInvoiceItems,
-    getAllInvoices
+    getAllInvoices,
+    getInvoiceById
 }

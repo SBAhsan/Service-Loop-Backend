@@ -225,7 +225,21 @@ const getAllInvoicesFromDB = async (user: TUser, query: IInvoiceQuery) => {
 	return { data, meta: { page, limit, total } };
 };
 
+const getInvoiceByIdFromDB = async (id: string, user: TUser) => {
+	const invoice = await prisma.invoice.findFirst({
+		where: { id, ...getAccessFilter(user) },
+		select: invoiceDetailSelect,
+	});
+
+	if (!invoice) {
+		throw new AppError(404, "Invoice not found", []);
+	}
+
+	return invoice;
+};
+
 export const invoiceService = {
     setInvoiceItemsInDB,
-    getAllInvoicesFromDB
+    getAllInvoicesFromDB,
+    getInvoiceByIdFromDB
 }
