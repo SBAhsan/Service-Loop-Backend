@@ -3,7 +3,7 @@ import { InvoiceStatus, PaymentStatus, RequestStatus, UserRole } from "../../../
 import { prisma } from "../../lib/prisma";
 import { AppError } from "../../utils/appError";
 import { writeAuditLog } from "../../utils/writeAuditLog";
-import { IInvoiceItemPayload, ISetInvoiceItemsPayload } from "./invoices.interface";
+import { IInvoiceItemPayload, IInvoiceQuery, ISetInvoiceItemsPayload } from "./invoices.interface";
 import crypto from "node:crypto";
 
 type TUser = { id: string; role: UserRole };
@@ -196,6 +196,36 @@ const setInvoiceItemsInDB = async (
 	return result;
 };
 
+const getAllInvoicesFromDB = async (user: TUser, query: IInvoiceQuery) => {
+	const page = Math.max(Number(query.page) || 1, 1);
+	const limit = Math.min(Math.max(Number(query.limit) || 10, 1), 100);
+	const skip = (page - 1) * limit;
+
+	const where: Prisma.InvoiceWhereInput = { ...getAccessFilter(user) };
+
+	if (query.status) {
+		where.status = query.status as InvoiceStatus;
+	}
+
+	if (query.q) {
+		where.invoiceNumber = { contains: query.q, mode: "insensitive" };
+	}
+
+	const [data, total] = await Promise.all([
+		prisma.invoice.findMany({
+			where,
+			select: invoiceListSelect,
+			orderBy: { issuedAt: "desc" },
+			skip,
+			take: limit,
+		}),
+		prisma.invoice.count({ where }),
+	]);
+
+	return { data, meta: { page, limit, total } };
+};
+
 export const invoiceService = {
-    setInvoiceItemsInDB
+    setInvoiceItemsInDB,
+    getAllInvoicesFromDB
 }

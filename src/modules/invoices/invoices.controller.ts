@@ -3,6 +3,7 @@ import httpStatus from "http-status";
 import { catchAsync } from "../../utils/catchAsync";
 import { invoiceService } from "./invoices.service";
 import { sendResponse } from "../../utils/sendResponse";
+import { IInvoiceQuery } from "./invoices.interface";
 
 const setInvoiceItems = catchAsync(async (req: Request, res: Response) => {
 	const result = await invoiceService.setInvoiceItemsInDB(
@@ -19,6 +20,22 @@ const setInvoiceItems = catchAsync(async (req: Request, res: Response) => {
 	});
 });
 
+const getAllInvoices = catchAsync(async (req: Request, res: Response) => {
+	const result = await invoiceService.getAllInvoicesFromDB(
+		req.user!,
+		req.query as IInvoiceQuery,
+	);
+
+	sendResponse(res, {
+		success: true,
+		statusCode: httpStatus.OK,
+		message: "Invoices retrieved successfully",
+		data: result.data,
+		meta: result.meta,
+	});
+});
+
 export const invoiceController = {
-    setInvoiceItems
+    setInvoiceItems,
+    getAllInvoices
 }
