@@ -124,6 +124,50 @@ const uploadAttachmentInDB = async (
 	}
 };
 
+const deleteAttachmentInDB = async (
+	requestId: string,
+	attachmentId: string,
+	user: IAttachmentUser,
+) => {
+	await findAccessibleRequest(requestId, user);
+
+	const attachment = await prisma.attachment.findFirst({
+		where: { id: attachmentId, requestId },
+	});
+
+	if (!attachment) {
+		throw new AppError(404, "Attachment not found", []);
+	}
+
+	if (user.role !== UserRole.ADMIN && attachment.uploadedById !== user.id) {
+		throw new AppError(403, "You can only delete files you uploaded", []);
+	}
+
+	await prisma.$transaction(async (tx) => {
+		await tx.attachment.delete({ where: { id: attachmentId } });
+
+		await writeAuditLog(
+			{
+				actorId: user.id,
+				action: "ATTACHMENT_DELETED",
+				entityType: "ServiceRequest",
+				entityId: requestId,
+				before: { attachmentId, url: attachment.url },
+			},
+			tx,
+		);
+	});
+
+	try {
+		await deleteImageFromCloudinary(attachment.publicId);
+	} catch (error) {
+		console.error("Cloudinary delete failed", attachment.publicId, error);
+	}
+
+	return null;
+};
+
 export const attachmentService = {
-    uploadAttachmentInDB
+    uploadAttachmentInDB,
+    deleteAttachmentInDB
 }

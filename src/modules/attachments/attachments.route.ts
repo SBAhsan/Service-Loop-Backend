@@ -4,7 +4,7 @@ import { auth } from "../../middlewares/auth";
 import { validateRequest } from "../../middlewares/validateRequest";
 import { upload } from "../../middlewares/upload";
 import { attachmentController } from "./attachments.controller";
-import { uploadAttachmentSchema } from "./attachments.validation";
+import { deleteAttachmentSchema, uploadAttachmentSchema } from "./attachments.validation";
 
 const router = Router();
 
@@ -16,6 +16,13 @@ router.post(
 	validateRequest(uploadAttachmentSchema),
 	upload.single("image"),
 	attachmentController.uploadAttachment,
+);
+
+router.delete(
+	"/:id/attachments/:attachmentId",
+	auth(...allRoles),
+	validateRequest(deleteAttachmentSchema),
+	attachmentController.deleteAttachment,
 );
 
 export const attachmentRoute = router;
